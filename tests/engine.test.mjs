@@ -65,3 +65,11 @@ test('每日任務、獎盃路、成就、備份',()=>{
 });
 test('舊版存檔升級後進度都在',()=>{const s=clean({v:1,id:'abc123',name:'阿吉',hero:'crisp',levels:{boba:3,tofu:1,crisp:2,lamp:1},exam:'ielts',diff:1,rating:{toeic:2.1,ielts:2.2},trophies:44,peak:44,wins:4,games:6,coins:77,toBox:3,boxes:1,cards:['attack'],book:{},week:{},rivals:{},room:'',mute:false});assert.equal(s.levels.boba,3);assert.equal(s.levels.corn,1);assert.equal(s.trophies,44);assert.equal(s.hero,'crisp');assert.deepEqual(s.road,[]);});
 test('index.html 的版本是最新的（沒過就跑 node scripts/stamp.mjs）',async()=>{const {stamped}=await import('../scripts/stamp.mjs'),{readFileSync}=await import('node:fs');assert.equal(readFileSync(new URL('../index.html',import.meta.url),'utf8'),stamped());});
+test('同步：自動上傳下載，兩邊都改過才問人',async()=>{
+ const {decide,mark}=await import('../js/sync.js'),mk=o=>({...fresh(),name:'阿吉',games:3,...o}),a=mk({trophies:5}),b={...a,trophies:9},R=(s,rev)=>({remote:{rev},remoteState:s}),meta=(s,rev,uid='u')=>({uid,rev,mark:mark(s)});
+ assert.equal(decide({local:a,remote:null,meta:null,uid:'u'}),'up');assert.equal(decide({local:fresh(),remote:null,meta:null,uid:'u'}),'none');
+ assert.equal(decide({local:fresh(),...R(a,3),meta:null,uid:'u'}),'down');assert.equal(decide({local:b,...R(a,3),meta:null,uid:'u'}),'ask');assert.equal(decide({local:a,...R(clean(JSON.parse(JSON.stringify(a))),3),meta:null,uid:'u'}),'same');
+ assert.equal(decide({local:b,...R(a,3),meta:meta(a,3),uid:'u'}),'up');assert.equal(decide({local:a,...R(b,4),meta:meta(a,3),uid:'u'}),'down');assert.equal(decide({local:{...a,wins:9},...R(b,4),meta:meta(a,3),uid:'u'}),'ask');
+ assert.equal(decide({local:a,remote:null,meta:meta(a,3,'other'),uid:'u'}),'ask');assert.equal(decide({local:b,...R(a,3),meta:meta(b,3,'other'),uid:'u'}),'ask');
+ assert.equal(mark({...a,exam:'ielts',mute:true,quest:{day:'x'}}),mark(a));
+});

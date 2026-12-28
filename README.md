@@ -31,9 +31,13 @@ https://zyiczy.github.io/Brawl-Stars-eng-learning/
 ## 兩支手機互看獎盃
 
 1. **戰帖**：打完按「下戰帖」，把連結傳給朋友。分數、獎盃都在連結裡，不用登入。
-2. **雲端房間**：在「朋友」頁開房間、把房號給對方，獎盃會自動更新。要先開通一次：到 [Firebase 規則頁面](https://console.firebase.google.com/project/ecu-english-island/firestore/rules)，把 [`firebase/brawl-rooms.rules`](firebase/brawl-rooms.rules) 整段貼在最後兩個 `}` 前面再發布。原本的規則不要刪。
+2. **雲端房間**：在「朋友」頁開房間、把房號給對方，獎盃會自動更新。要登入。
 
-進度存在各自手機的瀏覽器，清除瀏覽資料就會不見。「我的」頁面可以複製備份碼，換手機時貼上就能還原。
+## 備份和同步
+
+在「我的」用 Google 登入，打完一場會自動備份。換手機登入同一個帳號，進度就會回來。兩支手機進度不同時會讓你選一份，另一份留在手機裡可以換回來。不登入也能玩，進度只存在那支手機的瀏覽器，也可以手動複製備份碼。
+
+雲端要先開通一次，由網站主人照[開通步驟](https://zyiczy.github.io/Brawl-Stars-eng-learning/firebase/rules.html)貼上 Firebase 規則。[`firebase/firestore.rules`](firebase/firestore.rules) 已經包含個人學習網站原本的規則。
 
 ## 聽力錄音
 
@@ -49,7 +53,7 @@ https://zyiczy.github.io/Brawl-Stars-eng-learning/
 | `js/engine.js` | 出題、對戰和錯題規則 |
 | `js/battle.js` | 對戰和練習的畫面 |
 | `js/main.js`、`js/ui.js` | 其他頁面 |
-| `js/store.js`、`js/share.js`、`js/cloud.js` | 存檔、戰帖、雲端房間 |
+| `js/store.js`、`js/share.js`、`js/sync.js`、`js/cloud.js` | 存檔、戰帖、帳號同步、雲端房間 |
 | `js/art.js`、`style.css` | 角色和樣式 |
 
 ```sh

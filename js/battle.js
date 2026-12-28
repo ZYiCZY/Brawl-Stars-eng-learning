@@ -8,6 +8,7 @@ import {hush,speak} from './sound.js';
 export let live=null;
 let afterFight=()=>{};export const onFinish=f=>afterFight=f;
 export const quit=()=>{hush();live=null;};
+export const busy=()=>!!live&&!live.done;
 export const pauseSound=()=>{if(live?.talking){hush();live.talking=false;}};
 
 const begin=(o)=>({used:new Set(),queue:[],q:null,mode:'ask',streak:0,last:'',learned:0,quit:false,right:0,n:0,...o});

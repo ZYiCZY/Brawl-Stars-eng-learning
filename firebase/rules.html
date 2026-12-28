@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>開通雲端備份</title><meta name="robots" content="noindex"><link rel="stylesheet" href="../style.css"></head>
+<body><main><h1 class="light">開通雲端備份</h1><p class="light">只有網站主人要做，做一次就好。</p>
+<section class="card stack"><h2>1. 複製規則</h2><button class="btn go" id="copy" disabled>複製規則</button><p id="msg" role="status">載入中…</p></section>
+<section class="card stack"><h2>2. 打開 Firebase</h2><p>用你原本學習網站的 Google 帳號登入。</p><a class="btn" style="color:inherit;text-decoration:none" target="_blank" rel="noopener" href="https://console.firebase.google.com/project/ecu-english-island/firestore/rules">打開規則頁面</a><p>如果沒有直接到，走 Firestore Database → 規則（Rules）。</p></section>
+<section class="card stack"><h2>3. 貼上，然後發布</h2><p>先看一眼原本的內容。應該只有 <b>ecuLive</b> 和 <b>ecuCloud</b> 兩段，如果有別的名稱，先不要貼，截圖給 Claude 看。</p><p>沒問題就點進編輯框，全選、貼上取代，再按「發布」（Publish）。原本網站的規則已經包在裡面，不會壞掉。貼錯也不用怕，那一頁可以找回舊版本。</p></section>
+<section class="card stack"><h2>4. 回遊戲登入</h2><a class="btn go" style="color:inherit;text-decoration:none" href="../">回夜市亂鬥</a></section>
+<section class="card"><details><summary>看規則內容</summary><textarea id="text" readonly rows="16" style="margin-top:10px;font:13px/1.4 monospace"></textarea></details></section></main>
+<script>
+const b=document.getElementById('copy'),m=document.getElementById('msg'),t=document.getElementById('text');
+fetch('firestore.rules',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.text();}).then(x=>{t.value=x;b.disabled=false;m.textContent='';}).catch(()=>{m.textContent='載入失敗，重新整理再試一次。';});
+b.onclick=async()=>{try{await navigator.clipboard.writeText(t.value);m.textContent='複製好了，到下一步。';}catch{document.querySelector('details').open=true;t.focus();t.select();m.textContent='自動複製失敗，請在下面全選後複製。';}};
+</script></body></html>
