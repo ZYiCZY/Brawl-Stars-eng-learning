@@ -1,0 +1,41 @@
+name: 聽力錄音
+on:
+  workflow_dispatch:
+  push:
+    paths: ['js/toeic.js', 'js/ielts.js', 'scripts/make-voices.py', 'scripts/voice-lines.mjs', '.github/workflows/voices.yml']
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: voices-${{ github.ref }}
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 安裝
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng ffmpeg
+          python -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python -m pip install -q kokoro==0.9.4 misaki==0.9.4 spacy==3.8.7 soundfile 'numpy<2.3' openai-whisper
+          python -m pip uninstall -y -q spacy-curated-transformers curated-transformers || true
+          python -m spacy download en_core_web_sm
+      - name: 錄音並檢查
+        run: python scripts/make-voices.py
+      - name: 存回網站
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A assets/voice
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -F /tmp/voices.txt
+          git pull -q --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" || true
