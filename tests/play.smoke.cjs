@@ -3,7 +3,7 @@ const {chromium}=require('playwright'),assert=require('assert/strict');
 (async()=>{
  const [,,url,out]=process.argv,br=await chromium.launch(),errs=[];
  const phone=async(size)=>{const c=await br.newContext({viewport:size||{width:390,height:844},hasTouch:true,isMobile:true,permissions:['clipboard-read','clipboard-write']});
-  await c.addInitScript(()=>{delete Navigator.prototype.share;window.SpeechSynthesisUtterance=class{constructor(t){this.text=t}};Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[],cancel(){},speak(u){window.__said=u.text;setTimeout(()=>{u.onstart?.();u.onend?.()},30)}}})});
+  await c.addInitScript(()=>{delete Navigator.prototype.share;delete window.speechSynthesis;const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){window.__clip=this.src.split('/').pop().replace('.mp3','');this.addEventListener('playing',()=>window.__heard=(window.__heard||0)+1,{once:true});return play.call(this);};});
   const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()==='error'&&!/ERR_|Failed to load/.test(m.text())&&errs.push(m.text()));return p;};
  const shot=(p,n)=>out&&p.screenshot({path:`${out}/${n}.png`});
  const wide=async p=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'畫面太寬');
@@ -17,8 +17,9 @@ const {chromium}=require('playwright'),assert=require('assert/strict');
    const k=await p.locator('.kind span').first().textContent();await wide(p);
    if(!seen[k]){seen[k]=1;await shot(p,`q-${tag}-${Object.keys(seen).length}`);}
    if(await p.locator('.super.ready').count()){await p.click('.super');await p.waitForTimeout(800);if(await p.locator('[data-a=share]').count())return i;}
-   const ans=await p.evaluate(()=>{const E=window.__E,stem=document.querySelector('.stem').textContent,said=window.__said,ps=document.querySelector('.passage b')?.textContent;
-    const q=[...E.BANK.toeic,...E.BANK.ielts].find(q=>q.stem===stem&&(!q.say||q.say===said)&&(!ps||q.title===ps));return q&&{a:E.answerOf(q),type:!!q.accept};});assert.ok(ans,'找不到題目');
+   const ans=await p.evaluate(()=>{const E=window.__E,stem=document.querySelector('.stem').textContent,clip=window.__clip,ps=document.querySelector('.passage b')?.textContent;
+    const q=[...E.BANK.toeic,...E.BANK.ielts].find(q=>q.stem===stem&&(!q.say||q.id===clip)&&(!ps||q.title===ps));return q&&{a:E.answerOf(q),type:!!q.accept};});assert.ok(ans,'找不到題目');
+   if(await p.locator('[data-a=replay]').count()){await p.waitForFunction(()=>window.__heard,null,{timeout:5000});assert.equal(await p.locator('[data-a=skiplisten]').count(),0,'音檔放不出來');}
    const wrong=miss.includes(i);
    if(ans.type){await p.fill('#typed',wrong?'zzz':ans.a);await p.click('#fill .btn');}
    else{const bs=p.locator('.opts button'),n=await bs.count();for(let j=0;j<n;j++){const t=await bs.nth(j).textContent();if((t===ans.a)!==wrong){await bs.nth(j).click();break;}}}

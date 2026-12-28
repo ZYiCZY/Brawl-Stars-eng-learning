@@ -3,7 +3,7 @@ import {WORDS,TOPICS} from './words.js';
 import {HERO_ART,FOE_ART,SCENE,IC} from './art.js';
 import {load,save,cleanName,cardOf,keepRival,monday} from './store.js';
 import {challengeLink,readChallenge} from './share.js';
-import {sfx,canSpeak,unlock,hush,speak} from './sound.js';
+import {sfx,hush,speak} from './sound.js';
 
 const $=s=>document.querySelector(s),app=$('#app'),tabs=$('#tabs');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -65,7 +65,6 @@ function draw(){
 /* 對戰 */
 function startFight(against=null){
  const exam=against?.exam||S.exam,diff=against?.diff??S.diff,r=S.rating[exam];
- unlock();
  live={b:E.newBattle({exam,diff,hero:S.hero,lv:S.levels[S.hero],hints:r<2.5?4:2}),used:new Set(),queue:[],q:null,mode:'ask',streak:0,last:'',against,learned:0,startRating:r,prev:0,quit:false};
  tabs.hidden=true;app.className='battle';
  app.innerHTML=`<div class="hud"><time id="clock"></time><span>${EXAM[exam]}・${E.DIFF[diff].zh}</span><button data-a="quit">離開</button></div>
@@ -102,13 +101,13 @@ function show(ev){
 }
 function nextQ(){
  const L=live;if(!L||L.b.over)return;
- if(!L.queue.length){const seen=new Set(L.b.log.map(x=>x.id));L.queue=E.nextQuestions({exam:L.b.exam,rating:S.rating[L.b.exam],used:L.used,due:E.dueIds(S.book,L.b.exam).filter(id=>!seen.has(id)),listen:!S.mute&&canSpeak(),last:L.last});}
+ if(!L.queue.length){const seen=new Set(L.b.log.map(x=>x.id));L.queue=E.nextQuestions({exam:L.b.exam,rating:S.rating[L.b.exam],used:L.used,due:E.dueIds(S.book,L.b.exam).filter(id=>!seen.has(id)),listen:!S.mute,last:L.last});}
  L.q=L.queue.shift();L.used.add(L.q.id);L.last=L.q.kind;L.mode='ask';L.hinted=false;L.talking=false;L.deaf=false;L.b.gauge=0;
  ask();hud();scrollTo(0,0);if(L.q.say)listen();
 }
 async function listen(rate){
- const L=live,q=L.q;L.talking=true;L.deaf=false;const ok=await speak(q.say,q.voice,rate);
- if(live!==L||L.q!==q)return;if(!ok&&L.mode==='ask'){L.deaf=true;ask();}L.talking=false;
+ const L=live,q=L.q,take=L.take=(L.take||0)+1;L.talking=true;L.deaf=false;const ok=await speak(q.id,q.say,q.voice,rate);
+ if(live!==L||L.q!==q||L.take!==take)return;if(!ok&&L.mode==='ask'){L.deaf=true;ask();}L.talking=false;
 }
 function passage(q){
  let t=esc(q.passage);if(q.blank)t=t.replace(/\((\d)\)/g,(m,n)=>+n===q.blank?`<mark>(${n}) ＿＿</mark>`:`(${n}) ＿＿`);
@@ -194,7 +193,7 @@ const act={
  up:v=>{const c=E.upgradeCost(S.levels[v]);if(S.coins<c||S.levels[v]>=E.MAXLV)return;S.coins-=c;S.levels[v]++;keep();sfx('super',S.mute);draw();},
  fight:()=>startFight(),duel:()=>{const d=duel;duel=null;startFight(d);},noduel:()=>{duel=null;draw();},again:()=>startFight(),
  pick:v=>submit(+v),next:()=>live.b.over?finish():nextQ(),hint,share,
- replay:()=>listen(),slow:()=>listen(.7),skiplisten:()=>{S.mute=true;keep();live.queue=[];nextQ();},
+ replay:()=>listen(),slow:()=>listen(.75),skiplisten:()=>{S.mute=true;keep();live.queue=[];nextQ();},
  super:()=>{const L=live;if(L.mode!=='ask')return;const ev=E.useSuper(L.b);if(!ev.length)return;show(ev);if(L.b.over)setTimeout(finish,700);else ask();},
  quit:()=>{const L=live;L.quit=true;hush();L.talking=false;$('#ask').innerHTML='<h2>要離開這場嗎？</h2><p>離開算輸，會扣一點獎盃。答過的題目會留著。</p><button class="btn go" data-a="stay">繼續打</button><button class="btn" data-a="giveup">離開</button>';},
  stay:()=>{live.quit=false;ask();},giveup:()=>{live.b.over='lose';finish();},
@@ -221,7 +220,7 @@ document.addEventListener('submit',e=>{
   const r=s<350?1:s<550?1.4:s<785?2:s<945?2.7:3;S.name=n;S.rating={toeic:r,ielts:r};keep();view='home';draw();scrollTo(0,0);
  }
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden)hush();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&live?.talking){hush();live.talking=false;}});
 function fromLink(){const c=readChallenge(location.hash);if(!c)return;take(c);history.replaceState(null,'',location.pathname+location.search);if(!live){view='home';draw();}}
 addEventListener('hashchange',fromLink);
-draw();fromLink();if(canSpeak())speechSynthesis.getVoices();resume();
+draw();fromLink();resume();

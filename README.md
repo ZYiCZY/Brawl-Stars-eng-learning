@@ -2,6 +2,14 @@
 
 三分鐘一場的多益、雅思答題對戰。兩個人打同一關、同一隻王，但各自拿到自己程度的題目。
 
+## **[▶ 開始玩](https://zyiczy.github.io/Brawl-Stars-eng-learning/)**
+
+https://zyiczy.github.io/Brawl-Stars-eng-learning/
+
+用手機的 Safari 或 Chrome 開，不要在 IG、Messenger 裡面玩，不然進度會分開存。
+
+**快速連結**：[怎麼玩](#怎麼玩) · [互看獎盃](#兩支手機互看獎盃) · [聽力錄音](#聽力錄音) · [開發](#開發) · [回報問題](https://github.com/ZYiCZY/Brawl-Stars-eng-learning/issues) · [我的個人學習網站](https://zyiczy.github.io/eng-for-myself-learning/)
+
 ## 怎麼玩
 
 - 第一次進來填暱稱和多益大概幾分，網站會決定題目難度（A2–B1、B1–B2、B2–C1），之後看答對率慢慢調整。
@@ -14,9 +22,13 @@
 ## 兩支手機互看獎盃
 
 1. **戰帖**：打完按「下戰帖」，把連結傳給朋友。分數、獎盃都在連結裡，不用登入。
-2. **雲端房間**：在「朋友」頁開房間、把房號給對方，獎盃會自動更新。要先開通一次：到 Firebase 主控台的 `ecu-english-island` 專案，Firestore Database → Rules，把 [`firebase/brawl-rooms.rules`](firebase/brawl-rooms.rules) 整段貼在最後兩個 `}` 前面再發布。原本的規則不要刪。
+2. **雲端房間**：在「朋友」頁開房間、把房號給對方，獎盃會自動更新。要先開通一次：到 [Firebase 規則頁面](https://console.firebase.google.com/project/ecu-english-island/firestore/rules)，把 [`firebase/brawl-rooms.rules`](firebase/brawl-rooms.rules) 整段貼在最後兩個 `}` 前面再發布。原本的規則不要刪。
 
 進度存在各自手機的瀏覽器，清除瀏覽資料就會不見。
+
+## 聽力錄音
+
+聽力用開源的 [Kokoro](https://github.com/hexgrad/kokoro) 語音產生，有美式和英式、男聲和女聲，是 AI 配音，不是真人錄音。改了題目後，[聽力錄音](https://github.com/ZYiCZY/Brawl-Stars-eng-learning/actions/workflows/voices.yml)會自動補錄新句子，並用 [Whisper](https://github.com/openai/whisper) 檢查念的內容對不對。
 
 ## 開發
 

@@ -70,5 +70,5 @@ export const IL=[
 [3,'Applicants should send a covering letter. References are not required at this stage.','Applicants must send a covering ___','letter','申請人應寄求職信，現階段不需要推薦函。','not required 的 references 是干擾。'],
 [3,'The harbour was once known for shipbuilding, but these days most local income comes from fishing.','Main source of income today: ___','fishing','港口以前以造船聞名，但現在當地收入多來自漁業。','once 是過去，these days 才是現在。'],
 [3,'The deposit is refundable, provided that you cancel at least forty-eight hours beforehand.','Cancel at least ___ hours before to get the deposit back','48|forty-eight|forty eight','只要在至少 48 小時前取消，押金可以退還。','provided that = 只要。'],
-[3,'Of all the materials we tested, bamboo proved the strongest, with oak a close second.','Strongest material: ___','bamboo','測試的所有材料中，竹子最強，橡木緊追在後。','a close second 是第二名，不是答案。'],
+[3,'Of all the materials we tested, bamboo proved the strongest, followed closely by oak.','Strongest material: ___','bamboo','測試的所有材料中，竹子最強，橡木緊追在後。','followed closely by oak 表示橡木是第二名，不是答案。'],
 ];
