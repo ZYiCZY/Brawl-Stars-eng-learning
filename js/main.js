@@ -1,226 +1,163 @@
 import * as E from './engine.js';
 import {WORDS,TOPICS} from './words.js';
-import {HERO_ART,FOE_ART,SCENE,IC} from './art.js';
-import {load,save,cleanName,cardOf,keepRival,monday} from './store.js';
-import {challengeLink,readChallenge} from './share.js';
-import {sfx,hush,speak} from './sound.js';
+import {heroArt,hatArt,FOE_ART,SCENES,IC} from './art.js';
+import {S,setS,keep,$,app,tabs,esc,EXAM,sfx,toast,seg,me,pct,wide,quests,wrongItem,copy} from './ui.js';
+import {cleanName,cardOf,keepRival,monday,setPlan,today,backup,restore} from './store.js';
+import {readChallenge} from './share.js';
+import * as B from './battle.js';
 
-const $=s=>document.querySelector(s),app=$('#app'),tabs=$('#tabs');
-const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const S=load();let view='home',duel=null,live=null,room={busy:false,msg:'',uid:''},bookTab='wrong';
-const EXAM={toeic:'多益',ielts:'雅思'};
-const keep=()=>save(S);
-let toastT;const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),2600);};
-const seg=(act,items,on,label)=>`<div class="seg" role="group" aria-label="${label}">${items.map(([v,t])=>`<button data-a="${act}" data-v="${v}" aria-pressed="${String(v)===String(on)}">${t}</button>`).join('')}</div>`;
+let view='home',duel=null,sub={learn:'practice',heroes:'heroes'},room={busy:false,msg:'',uid:''},deck=null,pending=null;
 const rivals=()=>Object.values(S.rivals).sort((a,b)=>b.u-a.u);
-const site=()=>location.origin+location.pathname;
+const daysTo=d=>{const [y,m,x]=d.split('-').map(Number),n=new Date();return Math.round((new Date(y,m-1,x)-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/864e5);};
+const claimable=()=>E.ROAD.filter(([t,k])=>!['hero','map'].includes(k)&&t<=S.peak&&!S.road.includes(t));
+const h1=t=>`<h1 class="light">${t}</h1>`;
 
 /* 頁面 */
+const planFields=(e,p)=>{const [lo,hi,st,eg]=e==='toeic'?[10,990,5,650]:[0,9,.5,5.5],f=(k,t,ph)=>`<div><label for="${e}-${k}">${t}</label><input id="${e}-${k}" type="number" inputmode="decimal" min="${lo}" max="${hi}" step="${st}" placeholder="${ph}" value="${p[k]??''}"></div>`;return `<fieldset><legend>${EXAM[e]}</legend><div class="two">${f('now','現在幾分','例如 '+eg)}${f('goal','目標','可不填')}</div><label for="${e}-date">考試日期</label><input id="${e}-date" type="date" value="${p.date}"></fieldset>`;};
+const readPlan=e=>({now:$(`#${e}-now`).value,goal:$(`#${e}-goal`).value,date:$(`#${e}-date`).value});
 function setup(){
- return `<h1 class="light">夜市亂鬥英文</h1><p class="light" style="margin:6px 0 12px">三分鐘一場，用英文打倒夾娃娃機王。</p>
- <div class="stage">${SCENE}<div class="me">${HERO_ART.boba}</div><div class="you">${FOE_ART.claw}</div></div>
- <form class="card stack" id="start"><div><label for="name">你的暱稱</label><input id="name" maxlength="12" autocomplete="off" required value="${esc(S.name)}"></div>
- <div><label for="score">多益大概幾分？</label><input id="score" type="number" inputmode="numeric" min="10" max="990" step="5" placeholder="例如 650" required><small>用來決定你拿到的題目難度，之後會看答對率自己調整。不會給別人看。</small></div>
+ return `${h1('夜市亂鬥英文')}<p class="light" style="margin:6px 0 12px">三分鐘一場，用英文打倒夾娃娃機王。</p>
+ <div class="stage">${SCENES[0]}<div class="me">${heroArt('boba')}</div><div class="you">${FOE_ART.claw}</div></div>
+ <form class="card stack" id="start"><div><label for="name">你的暱稱</label><input id="name" maxlength="12" autocomplete="off" required></div>
+ <div><label for="score">多益大概幾分？</label><input id="score" type="number" inputmode="numeric" min="10" max="990" step="5" placeholder="例如 650" required><small>用來決定題目難度，之後會看答對率自己調整，也隨時能在「我的」修改。</small></div>
  <button class="btn go big">進夜市</button></form>`;
 }
-const top=()=>`<div class="bar"><b>${esc(S.name)}</b><span class="pill" aria-label="獎盃 ${S.trophies}">${IC.cup}${S.trophies}</span><span class="pill" aria-label="金幣 ${S.coins}">${IC.coin}${S.coins}</span></div>`;
+const top=()=>`<div class="bar"><button class="who" data-a="go" data-v="me"><span class="face">${me()}</span><b>${esc(S.name)}</b></button><button class="pill" data-a="go" data-v="road" aria-label="獎盃 ${S.trophies}，看獎盃路">${IC.cup}${S.trophies}</button><button class="pill" data-a="shop" aria-label="金幣 ${S.coins}，看配件">${IC.coin}${S.coins}</button></div>`;
 function home(){
- const r=rivals()[0],due=E.dueIds(S.book,S.exam).length;
- return top()+(duel?`<div class="note stack"><p><b>${esc(duel.card.n)}</b> 向你下戰帖：${EXAM[duel.exam]}・${E.DIFF[duel.diff].zh}，得分 <b>${duel.score}</b></p><div class="row"><button class="btn go" data-a="duel">接受挑戰</button><button class="btn" data-a="noduel">先不要</button></div></div>`:'')+
- `<div class="stage">${SCENE}${r?`<div class="me">${HERO_ART[S.hero]}</div><div class="you" style="transform:scaleX(-1)">${HERO_ART[r.h]}</div><span class="tag" style="left:12px">你 ${S.trophies}</span><span class="tag" style="right:12px">${esc(r.n)} ${r.t}</span>`:`<div class="me alone">${HERO_ART[S.hero]}</div>`}</div>
- <div class="stack" style="margin-top:14px">${seg('exam',Object.entries(EXAM),S.exam,'考試模式')}${seg('diff',E.DIFF.map((d,i)=>[i,d.zh]),S.diff,'關卡難度')}
- <button class="btn go big" data-a="fight">開打</button>
- <p class="light" style="text-align:center">你的${EXAM[S.exam]}題目：${E.bandName(S.rating[S.exam])}${due?`・${due} 隻錯題小怪在等你`:''}</p>
- ${S.boxes?`<button class="btn wide" data-a="box">${IC.box}打開寶箱（${S.boxes}）</button>`:`<p class="light" style="text-align:center">再答對 ${10-S.toBox} 題就有寶箱</p>`}</div>`;
+ const r=rivals()[0],feat=E.featuredMode(),qs=E.questsFor(),t=today(S),got=claimable().length,nextR=E.ROAD.find(x=>x[0]>S.peak),dates=Object.entries(S.plan).filter(([,p])=>p.date&&daysTo(p.date)>=0),map=E.MAPS[S.map];
+ return top()+(duel?`<div class="note stack"><p><b>${esc(duel.card.n)}</b> 向你下戰帖：${E.MODES[duel.mode].zh}・${EXAM[duel.exam]}・${E.DIFF[duel.diff].zh}，得分 <b>${duel.score}</b></p><div class="row"><button class="btn go" data-a="duel">接受挑戰</button><button class="btn" data-a="noduel">先不要</button></div></div>`:'')+
+ `<div class="stage">${SCENES[S.map]}${r?`<div class="me">${me()}</div><div class="you flip">${heroArt(r.h,r.x)}</div><span class="tag" style="left:12px">你 ${S.trophies}</span><span class="tag" style="right:12px">${esc(r.n)} ${r.t}</span>`:`<div class="me alone">${me()}</div>`}
+ <button class="turn" style="left:8px" data-a="map" data-v="-1" aria-label="上一張地圖">‹</button><button class="turn" style="right:8px" data-a="map" data-v="1" aria-label="下一張地圖">›</button><span class="place">${map.zh}</span></div>
+ <div class="modes" role="group" aria-label="模式">${Object.entries(E.MODES).map(([id,m])=>`<button data-a="mode" data-v="${id}" aria-pressed="${id===S.mode}"><b>${m.zh}</b>${id===feat?'<i>金幣加倍</i>':''}</button>`).join('')}</div>
+ <p class="light" style="margin:8px 0 10px">${E.MODES[S.mode].text}</p>
+ <div class="stack"><div class="two">${seg('exam',Object.entries(EXAM),S.exam,'考試')}${seg('diff',E.DIFF.map((d,i)=>[i,d.zh]),S.diff,'敵人強度')}</div>
+ <button class="btn go big" data-a="fight">開打</button></div>
+ ${S.boxes?`<button class="btn wide" style="margin-top:14px" data-a="box">${IC.box}打開寶箱（${S.boxes}）</button>`:''}
+ <section class="card"><h2>今天的任務</h2><ul class="list" style="margin-top:10px">${qs.map(([k,n,txt],i)=>{const v=Math.min(n,t.n[k]||0),ok=t.paid.includes(i);return `<li class="quest"><div><b>${txt}</b>${wide(v/n*100,`${v}/${n}`)}</div><span>${ok?IC.tick:`${v}/${n}`}</span></li>`;}).join('')}</ul><small>每個 40 金幣，三個都完成多一個寶箱。每天換一批，沒做也沒關係。</small></section>
+ <button class="card go2" data-a="go" data-v="road"><h2>獎盃路</h2>${nextR?`<p>再 ${nextR[0]-S.peak} 個獎盃：${B.roadText(nextR)}</p>${wide(S.peak/nextR[0]*100,`${S.peak}/${nextR[0]}`)}`:'<p>全部走完了！</p>'}${got?`<p><b>有 ${got} 個獎勵可以領</b></p>`:''}</button>
+ <section class="card"><h2>考試準備</h2>${dates.length?dates.map(([e,p])=>`<p>${EXAM[e]}${p.goal!==null?`，目標 ${p.goal}`:''}：<b>${daysTo(p.date)?`還有 ${daysTo(p.date)} 天`:'就是今天，加油'}</b></p>`).join(''):'<p>還沒設定考試日期。</p>'}<p>你的題目：多益 ${E.bandName(S.rating.toeic)}，雅思 ${E.bandName(S.rating.ielts)}</p><button class="btn" style="margin-top:10px" data-a="go" data-v="me">修改我的資料</button></section>`;
+}
+function road(){
+ return top()+h1('獎盃路')+`<section class="card"><p>你最高拿過 <b>${S.peak}</b> 個獎盃。輸了也不會收回獎勵。</p><ul class="list" style="margin-top:12px">${E.ROAD.map(r=>{const [t,k]=r,on=S.peak>=t,auto=k==='hero'||k==='map',got=S.road.includes(t);return `<li class="rank"><span class="pill ${on?'':'dim'}">${IC.cup}${t}</span><div class="row">${k==='hero'?`<span class="face">${heroArt(r[2])}</span>`:k==='hat'?`<span class="face">${hatArt(r[2])}</span>`:k==='box'?IC.box:k==='coins'?IC.coin:''}<b>${B.roadText(r)}</b></div>${!on?IC.lock:auto||got?IC.tick:`<button class="btn go" data-a="claim" data-v="${t}">領取</button>`}</li>`;}).join('')}</ul></section>`;
 }
 function heroes(){
- return top()+`<h1 class="light" style="margin-bottom:12px">角色</h1><div class="heroes">${Object.entries(E.HEROES).map(([id,h])=>{
+ const shop=sub.heroes==='hats';
+ return top()+h1('角色')+`<div style="margin:12px 0">${seg('sub-heroes',[['heroes','角色'],['hats','配件']],sub.heroes,'角色或配件')}</div>`+(shop?
+ `<div class="heroes">${S.hats.length?`<article class="${S.hat?'':'on'}">${heroArt(S.hero)}<h3>不戴</h3><button class="btn" data-a="wear" data-v="" ${S.hat?'':'disabled'}>拿下來</button></article>`:''}${Object.entries(E.HATS).map(([id,zh])=>{const own=S.hats.includes(id);return `<article class="${S.hat===id?'on':''}">${heroArt(S.hero,id)}<h3>${zh}</h3>${own?`<button class="btn go" data-a="wear" data-v="${id}" ${S.hat===id?'disabled':''}>${S.hat===id?'戴著':'戴上'}</button>`:`<button class="btn" data-a="buy" data-v="${id}" ${S.coins<E.HATCOST[id]?'disabled':''}>${IC.coin}${E.HATCOST[id]}</button>`}</article>`;}).join('')}</div><p class="light" style="margin-top:12px">配件只改外觀，朋友也看得到。</p>`
+ :`<div class="heroes">${Object.entries(E.HEROES).map(([id,h])=>{
   const lv=S.levels[id],st=E.heroStats(id,lv),open=S.peak>=h.need,cost=E.upgradeCost(lv);
-  return `<article class="${id===S.hero?'on':''} ${open?'':'locked'}">${HERO_ART[id]}<h3>${h.zh}</h3><small>${h.role}・等級 ${lv}<br>血 ${st.hp}・攻 ${st.atk}</small><small><b>${h.superZh}</b><br>${h.superText}</small>${open?
-   `<button class="btn ${id===S.hero?'':'go'}" data-a="hero" data-v="${id}" ${id===S.hero?'disabled':''}>${id===S.hero?'出場中':'選來出場'}</button><button class="btn" style="margin-top:4px" data-a="up" data-v="${id}" ${lv>=E.MAXLV||S.coins<cost?'disabled':''}>${lv>=E.MAXLV?'滿級':`升級 ${IC.coin}${cost}`}</button>`:`<button class="btn" disabled>${IC.cup}${h.need} 解鎖</button>`}</article>`;}).join('')}</div>`;
+  return `<article class="${id===S.hero?'on':''} ${open?'':'locked'}">${heroArt(id,open?S.hat:'')}<h3>${h.zh}</h3><small>${h.role}・等級 ${lv}<br>血 ${st.hp}・攻 ${st.atk}</small><dl><dt>大招 ${h.superZh}</dt><dd>${h.superText}</dd><dt>道具 ${h.gad[0]}</dt><dd>${h.gad[1]}</dd><dt>被動 ${h.pas[0]}${lv<5?'（5 級）':''}</dt><dd>${h.pas[1]}</dd></dl>${open?
+   `<button class="btn ${id===S.hero?'':'go'}" data-a="hero" data-v="${id}" ${id===S.hero?'disabled':''}>${id===S.hero?'出場中':'選來出場'}</button><button class="btn" style="margin-top:4px" data-a="up" data-v="${id}" ${lv>=E.MAXLV||S.coins<cost?'disabled':''}>${lv>=E.MAXLV?'滿級':`升級 ${IC.coin}${cost}`}</button>`:`<button class="btn" disabled>${IC.cup}${h.need} 解鎖</button>`}</article>`;}).join('')}</div>`);
 }
-function wrongItem(q,extra=''){
- return `<li><small>${E.KIND[q.kind]}${extra}</small><p lang="en">${esc(q.blank?q.title+'：'+q.stem:q.say||q.stem)}</p>${q.passage?`<details><summary>看短文</summary><p class="passage" lang="en">${esc(q.passage)}</p></details>`:''}<p>答案：<b lang="en">${esc(E.answerOf(q))}</b></p><small>${esc(q.why)}</small></li>`;
-}
-function book(){
- const now=Date.now(),list=Object.entries(S.book).sort((a,b)=>a[1].due-b[1].due),have=new Set(S.cards);
- const body=bookTab==='wrong'?(list.length?`<ul class="list">${list.map(([id,w])=>wrongItem(E.question(id),`・錯 ${w.n} 次・${w.due<=now?'下一場可能出現':'明天再來一次就學會了'}`)).join('')}</ul>`:'<p>目前沒有錯題小怪。答錯的題目會跑來這裡，答對兩次才會消失。</p>')
- :(have.size?`<p style="margin-bottom:12px">點卡片看中文，可以拿給朋友互考。</p>${Object.entries(TOPICS).map(([t,zh])=>{const w=WORDS.filter(x=>x[1]===t&&have.has(x[2]));return w.length?`<h3 style="margin:12px 0 6px">${zh}</h3><div class="stack">${w.map(x=>`<button class="wcard" data-a="flip" aria-expanded="false"><b lang="en">${x[2]}</b> <small>${x[3]}</small><br><span lang="en">${esc(x[5])}</span><span hidden><br>${x[4]}：${esc(x[6])}</span></button>`).join('')}</div>`:'';}).join('')}`:'<p>還沒有單字卡。每答對 10 題有一個寶箱，裡面會有一張。</p>');
- return top()+`<h1 class="light" style="margin-bottom:12px">筆記</h1>${seg('book',[['wrong',`錯題小怪 ${list.length}`],['cards',`單字卡 ${have.size}/${WORDS.length}`]],bookTab,'筆記分類')}<div class="card">${body}</div>`;
+const kindsOf=e=>[...new Set(E.BANK[e].map(q=>q.kind))];
+function learn(){
+ const now=Date.now(),list=Object.entries(S.book).sort((a,b)=>a[1].due-b[1].due),have=new Set(S.cards),due=E.dueIds(S.book,S.exam).length,w=sub.learn;
+ const flashDue=WORDS.filter(x=>S.flash[x[2]]?.due<=now).length,known=Object.values(S.flash).filter(f=>f.box>=3).length;
+ const body=w==='practice'?`<section class="card stack"><h2>不限時練習</h2><p>沒有敵人，慢慢想，看完解析再繼續。</p>${seg('exam',Object.entries(EXAM),S.exam,'考試')}<ul class="list">${kindsOf(S.exam).map(k=>{const s=S.kinds[k]||[0,0];return `<li class="quest"><div><b>${E.KIND[k]}</b>${s[1]?wide(pct(s))+`<small>答對 ${s[0]}/${s[1]}，${pct(s)}%</small>`:'<br><small>還沒做過</small>'}</div><button class="btn go" data-a="practice" data-v="${k}">練</button></li>`;}).join('')}</ul></section>
+ <section class="card stack"><h2>錯題複習</h2><p>${due?`${EXAM[S.exam]}有 ${due} 題可以複習。`:`${EXAM[S.exam]}現在沒有要複習的錯題。`}</p><button class="btn go" data-a="practicewrong" ${due?'':'disabled'}>開始複習</button></section>
+ <section class="card stack"><h2>單字閃卡</h2><p>一次 10 張，忘記的會早點回來。${flashDue?`有 ${flashDue} 張該複習了。`:''}已經記熟 ${known}/${WORDS.length} 個。</p><button class="btn go" data-a="flash">翻卡片</button></section>`
+ :w==='wrong'?`<div class="card">${list.length?`<ul class="list">${list.map(([id,x])=>wrongItem(E.question(id),`・錯 ${x.n} 次・${x.due<=now?'下一場可能出現':'明天再來一次就學會了'}`)).join('')}</ul>`:'<p>目前沒有錯題小怪。答錯的題目會跑來這裡，答對兩次才會消失。</p>'}</div>`
+ :`<div class="card">${have.size?`<p style="margin-bottom:12px">點卡片看中文，可以拿給朋友互考。</p>${Object.entries(TOPICS).map(([t,zh])=>{const l=WORDS.filter(x=>x[1]===t&&have.has(x[2]));return l.length?`<h3 style="margin:12px 0 6px">${zh}</h3><div class="stack">${l.map(x=>`<button class="wcard" data-a="flip" aria-expanded="false"><b lang="en">${x[2]}</b> <small>${x[3]}</small><br><span lang="en">${esc(x[5])}</span><span hidden><br>${x[4]}：${esc(x[6])}</span></button>`).join('')}</div>`:'';}).join('')}`:'<p>還沒有單字卡。每答對 10 題有一個寶箱，裡面會有一張。</p>'}</div>`;
+ return top()+h1('練習場')+`<div style="margin-top:12px">${seg('sub-learn',[['practice','練習'],['wrong',`錯題 ${list.length}`],['cards',`單字卡 ${have.size}`]],w,'練習分類')}</div>${body}`;
 }
 function pals(){
- const week=monday(),all=[cardOf(S),...rivals()],pct=c=>c.m===week&&c.a?Math.round(c.r/c.a*100):null;
- return top()+`<h1 class="light">朋友</h1><section class="card"><h2>獎盃榜</h2><ul class="list" style="margin-top:10px">${all.sort((a,b)=>b.t-a.t).map(c=>`<li class="rank">${HERO_ART[c.h]}<div><b>${esc(c.n)}</b>${c.i===S.id?'（你）':''}<br><small>${pct(c)===null?'這週還沒打':`本週答對 ${c.r} 題，正確率 ${pct(c)}%`}</small></div><span class="pill">${IC.cup}${c.t}</span></li>`).join('')}</ul>${all.length<2?'<p style="margin-top:12px">還沒有對手。傳一張戰帖給朋友，對方打完回傳，你就會看到對方的獎盃。</p>':''}</section>
+ const week=monday(),all=[cardOf(S),...rivals()],p=c=>c.m===week&&c.a?Math.round(c.r/c.a*100):null;
+ return top()+h1('朋友')+`<section class="card"><h2>獎盃榜</h2><ul class="list" style="margin-top:10px">${all.sort((a,b)=>b.t-a.t).map(c=>`<li class="rank">${heroArt(c.h,c.x)}<div><b>${esc(c.n)}</b>${c.i===S.id?'（你）':''}<br><small>${p(c)===null?'這週還沒打':`本週答對 ${c.r} 題，正確率 ${p(c)}%`}</small></div><span class="pill">${IC.cup}${c.t}</span></li>`).join('')}</ul>${all.length<2?'<p style="margin-top:12px">還沒有對手。傳一張戰帖給朋友，對方打完回傳，你就會看到對方的獎盃。</p>':''}</section>
  <section class="card stack"><h2>戰帖</h2><p>打完一場，在結算畫面按「下戰帖」就能傳給朋友。對方會打同一關，但拿自己程度的題目。</p><div><label for="paste">收到的連結貼這裡</label><textarea id="paste" placeholder="把朋友傳來的整段訊息貼上"></textarea></div><button class="btn go" data-a="paste">讀取戰帖</button></section>
- <section class="card stack"><h2>雲端房間</h2><p>兩個人進同一個房間，獎盃和本週正確率會自動更新。要用 Google 登入。</p>${S.room?`<p>你們的房號</p><p class="num" style="font-size:34px" translate="no">${esc(S.room)}</p><div class="row"><button class="btn go" data-a="copyroom">複製房號</button><button class="btn" data-a="leave">離開房間</button></div>${room.uid?'':'<button class="btn" data-a="relog">重新登入並同步</button>'}`:`<button class="btn go" data-a="make" ${room.busy?'disabled':''}>開一個房間</button><div><label for="code">或輸入朋友的房號</label><input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="8 個英文或數字"></div><button class="btn" data-a="join" ${room.busy?'disabled':''}>加入</button>`}<p role="status">${esc(room.msg)}</p></section>
- <section class="card stack"><h2>設定</h2><button class="btn" data-a="mute" aria-pressed="${S.mute}">${S.mute?'靜音中：不出聽力題':'有聲音：會出聽力題'}</button><small>進度只存在這支手機的瀏覽器，清除瀏覽資料就會不見。夜市亂鬥是原創遊戲，和 Supercell 沒有關係。題目都是自編，不是官方考題。</small></section>`;
+ <section class="card stack"><h2>雲端房間</h2><p>兩個人進同一個房間，獎盃和本週正確率會自動更新。要用 Google 登入。</p>${S.room?`<p>你們的房號</p><p class="num" style="font-size:34px" translate="no">${esc(S.room)}</p><div class="row"><button class="btn go" data-a="copyroom">複製房號</button><button class="btn" data-a="leave">離開房間</button></div>${room.uid?'':'<button class="btn" data-a="relog">重新登入並同步</button>'}`:`<button class="btn go" data-a="make" ${room.busy?'disabled':''}>開一個房間</button><div><label for="code">或輸入朋友的房號</label><input id="code" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="8 個英文或數字"></div><button class="btn" data-a="join" ${room.busy?'disabled':''}>加入</button>`}<p role="status">${esc(room.msg)}</p></section>`;
 }
-const VIEWS={home,heroes,book,pals};
+function mine(){
+ const [r,n]=E.total(S),weak=Object.entries(S.kinds).filter(([,k])=>k[1]>=5).sort((a,b)=>pct(a[1])-pct(b[1]))[0],kinds=Object.entries(S.kinds).filter(([,k])=>k[1]),now=new Date(),days=[...Array(14)].map((_,i)=>E.dayKey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-13+i)));
+ return top()+h1('我的')+`<form class="card stack" id="profile"><h2>個人資料</h2><div><label for="nick">暱稱</label><input id="nick" maxlength="12" autocomplete="off" required value="${esc(S.name)}"></div>${planFields('toeic',S.plan.toeic)}${planFields('ielts',S.plan.ielts)}<small>改了「現在幾分」，那個考試的題目難度會重新設定。目標和日期不影響題目。分數只存在這支手機。</small><button class="btn go">儲存</button></form>
+ <section class="card stack"><h2>學習紀錄</h2><div class="row between"><div><small>總共答對</small><p class="num">${r}</p></div><div><small>正確率</small><p class="num">${pct([r,n])}%</p></div><div><small>贏的場數</small><p class="num">${S.wins}</p></div></div>
+ <div><small>最近 14 天</small><div class="days" role="img" aria-label="最近 14 天玩了 ${days.filter(d=>S.days.includes(d)).length} 天">${days.map(d=>`<i class="${S.days.includes(d)?'on':''}">${+d.slice(8)}</i>`).join('')}</div></div>
+ ${kinds.length?`<ul class="list">${kinds.sort((a,b)=>pct(a[1])-pct(b[1])).map(([k,v])=>`<li class="quest"><div><b>${E.KIND[k]}</b>${wide(pct(v))}</div><span>${pct(v)}%</span></li>`).join('')}</ul>`:'<p>打一場之後，這裡會顯示各題型的正確率。</p>'}${weak&&pct(weak[1])<80?`<p>目前比較弱的是<b>${E.KIND[weak[0]]}</b>。</p>${kindsOf(S.exam).includes(weak[0])?`<button class="btn go" data-a="practice" data-v="${weak[0]}">去練這個</button>`:''}`:''}</section>
+ <section class="card"><h2>成就 ${S.badges.length}/${E.BADGES.length}</h2><div class="badges">${E.BADGES.map(b=>`<div class="${S.badges.includes(b[0])?'on':''}">${S.badges.includes(b[0])?IC.cup:IC.lock}<b>${b[1]}</b><small>${b[2]}</small></div>`).join('')}</div></section>
+ <section class="card stack"><h2>設定</h2><button class="btn" data-a="quiet" aria-pressed="${!S.quiet}">音效：${S.quiet?'關':'開'}</button><button class="btn" data-a="mute" aria-pressed="${!S.mute}">對戰出聽力題：${S.mute?'關':'開'}</button></section>
+ <section class="card stack"><h2>備份和換手機</h2><p>進度只存在這支手機的瀏覽器，清除瀏覽資料就會不見。複製備份碼，存到記事本就不怕。</p><button class="btn go" data-a="backup">複製備份碼</button>${pending?`<div class="note stack" style="margin:0"><p>要換成 <b>${esc(pending.name)}</b> 的進度嗎？獎盃 ${pending.trophies}、贏 ${pending.wins} 場。這支手機現在的進度會被蓋掉。</p><div class="row"><button class="btn go" data-a="dorestore">換成這份</button><button class="btn" data-a="norestore">取消</button></div></div>`:`<div><label for="code2">還原備份</label><textarea id="code2" placeholder="貼上備份碼"></textarea></div><button class="btn" data-a="restore">讀取備份</button>`}</section>
+ <p class="light" style="margin-top:14px">夜市亂鬥是原創遊戲，和 Supercell 沒有關係。題目都是自編，不是官方考題。聽力是 AI 配音。</p>`;
+}
+const VIEWS={home,road,heroes,learn,pals,me:mine};
 function draw(){
- app.className='';tabs.hidden=!S.name;
- app.innerHTML=S.name?VIEWS[view]():setup();
- tabs.innerHTML=[['home','fight','對戰'],['heroes','hero','角色'],['book','book','筆記'],['pals','pals','朋友']].map(([v,i,t])=>`<button data-a="go" data-v="${v}" ${v===view?'aria-current="page"':''}>${IC[i]}${t}</button>`).join('');
+ app.className='';tabs.hidden=!S.name;app.innerHTML=S.name?VIEWS[view]():setup();
+ tabs.innerHTML=[['home','fight','對戰'],['learn','learn','練習'],['heroes','hero','角色'],['pals','pals','朋友'],['me','book','我的']].map(([v,i,t])=>`<button data-a="go" data-v="${v}" ${v===view||(v==='home'&&view==='road')?'aria-current="page"':''}>${IC[i]}${t}</button>`).join('');
+}
+const go=v=>{B.quit();deck=null;view=v;draw();scrollTo(0,0);};
+const again=()=>{const y=scrollY;draw();scrollTo(0,y);};
+
+/* 寶箱：獎勵一開始就決定並存好，敲的動作只是揭曉 */
+let box=null;
+function openBox(){
+ if(!S.boxes)return go('home');
+ S.boxes--;const r=E.rollBox(),lv=E.pickLevel(S.rating[S.exam]),left=WORDS.filter(w=>!S.cards.includes(w[2])),near=left.filter(w=>w[0]===lv),pool=near.length?near:left,w=pool[Math.floor(Math.random()*pool.length)],hats=Object.keys(E.HATS).filter(h=>!S.hats.includes(h)&&h!=='crown'),hat=hats.length&&(r===3||(r===2&&Math.random()<.4))?hats[Math.floor(Math.random()*hats.length)]:'';
+ const c=E.RARE[r][2]+(w?0:40);S.coins+=c;if(w)S.cards.push(w[2]);if(hat)S.hats.push(hat);keep();box={r,step:0,c,w,hat};drawBox();
+}
+function drawBox(done=false){
+ const {r,step,c,w,hat}=box;
+ app.innerHTML=top()+`<section class="card stack chest r${step}" style="text-align:center"><h1>${E.RARE[step][0]}寶箱</h1>${done?`<p><span class="pill">${IC.coin}+${c}</span></p>${hat?`<div class="face big">${hatArt(hat)}</div><p>新配件：<b>${E.HATS[hat]}</b></p>`:''}${w?`<p class="num" lang="en">${w[2]}</p><p>${w[3]} ${w[4]}</p><p lang="en">${esc(w[5])}</p><small>${esc(w[6])}</small>`:'<p>單字卡全部收集完了！</p>'}${S.boxes?`<button class="btn" data-a="box">再開一個（${S.boxes}）</button>`:''}<button class="btn go" data-a="go" data-v="home">收下</button>`:`<button class="crate" data-a="tap" aria-label="敲寶箱">${IC.box}</button><p>敲敲看，運氣好會升級</p>`}</section>`;scrollTo(0,0);
+}
+/* 閃卡 */
+const GAP=[0,1,3,7,16,30];
+function startFlash(){
+ const now=Date.now(),lv=S.rating[S.exam],due=WORDS.filter(w=>S.flash[w[2]]?.due<=now),fresh=E.shuffle(WORDS.filter(w=>!S.flash[w[2]])).sort((a,b)=>Math.abs(a[0]-lv)-Math.abs(b[0]-lv));
+ deck={list:[...due,...fresh].slice(0,10),i:0,open:false,ok:0};drawFlash();
+}
+function drawFlash(){
+ const d=deck,w=d.list[d.i];
+ app.innerHTML=top()+(w?`<section class="card stack" style="text-align:center"><small>${d.i+1}/${d.list.length}・${TOPICS[w[1]]}</small><p class="num" lang="en">${w[2]}</p><p lang="en">${esc(w[5])}</p>${d.open?`<p><b>${w[3]} ${w[4]}</b></p><small>${esc(w[6])}</small><div class="row"><button class="btn wide" data-a="card" data-v="0">忘了</button><button class="btn go wide" data-a="card" data-v="1">記得</button></div>`:'<button class="btn go" data-a="peek">看中文</button>'}<button class="btn" data-a="go" data-v="learn">先到這裡</button></section>`
+ :`<section class="card stack" style="text-align:center"><h1>${d.list.length?'這輪翻完了':'今天沒有要複習的單字'}</h1>${d.list.length?`<p class="num">${d.ok}/${d.list.length}</p><p>忘記的下次會先出現。</p>`:''}<button class="btn go" data-a="go" data-v="learn">回練習場</button></section>`);scrollTo(0,0);
 }
 
-/* 對戰 */
-function startFight(against=null){
- const exam=against?.exam||S.exam,diff=against?.diff??S.diff,r=S.rating[exam];
- live={b:E.newBattle({exam,diff,hero:S.hero,lv:S.levels[S.hero],hints:r<2.5?4:2}),used:new Set(),queue:[],q:null,mode:'ask',streak:0,last:'',against,learned:0,startRating:r,prev:0,quit:false};
- tabs.hidden=true;app.className='battle';
- app.innerHTML=`<div class="hud"><time id="clock"></time><span>${EXAM[exam]}・${E.DIFF[diff].zh}</span><button data-a="quit">離開</button></div>
- <div class="stage">${SCENE}<div class="me" id="me">${HERO_ART[S.hero]}</div><div class="you" id="foe"></div>
- <div class="hp l"><span id="myname">${E.HEROES[S.hero].zh}</span><div class="meter"><i id="myhp"></i></div></div><div class="hp r"><span id="foename"></span><div class="meter"><i id="foehp"></i></div><div class="meter thin" title="敵人攻擊倒數"><i id="gauge"></i></div></div></div>
- <section class="ask" id="ask"></section>`;
- scrollTo(0,0);nextQ();live.prev=performance.now();requestAnimationFrame(loop);
-}
-function loop(now){
- const L=live;if(!L||L.b.over)return;
- const dt=Math.min(.25,(now-L.prev)/1000);L.prev=now;
- // 看解析、聽錄音、切到別的 App 時，時間都會停
- if(L.mode==='ask'&&!L.talking&&!L.quit&&!document.hidden){const ev=E.tick(L.b,dt,L.q.limit);if(ev.length)show(ev);if(L.b.over)return finish();}
- hud();requestAnimationFrame(loop);
-}
-let shownFoe='';
-function hud(){
- const L=live,b=L.b,f=b.foes[b.foe],t=Math.ceil(b.t),c=$('#clock');if(!c)return;
- const s=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');if(c.textContent!==s){c.textContent=s;c.className=t<=30?'low':'';}
- $('#myhp').style.transform=`scaleX(${b.hp/b.max})`;$('#foehp').style.transform=`scaleX(${f.hp/f.max})`;$('#gauge').style.transform=`scaleX(${Math.min(1,b.gauge)})`;
- $('#myname').textContent=`${E.HEROES[b.hero].zh} ${b.hp}${b.shield?`・護盾 ${b.shield}`:''}`;
- const id=L.q?.back?'ink':f.id;$('#foename').textContent=(L.q?.back?'錯題小怪':f.zh)+` ${b.foe+1}/3`;
- if(shownFoe!==id||!$('#foe').firstChild){$('#foe').innerHTML=FOE_ART[id];shownFoe=id;}
-}
-function pop(text,side){const e=document.createElement('span');e.className='pop '+side;e.textContent=text;$('.stage')?.append(e);setTimeout(()=>e.remove(),900);}
-function jolt(sel,cls){const e=$(sel);if(!e)return;e.classList.remove(cls);void e.offsetWidth;e.classList.add(cls);}
-function show(ev){
- for(const x of ev){
-  if(x.type==='hit'){pop('-'+x.n,'r');jolt('#me','lunge');jolt('#foe','shake');sfx('hit',S.mute);}
-  if(x.type==='hurt'){pop('-'+x.n,'l');jolt('#foe','lunge');jolt('#me','shake');sfx('hurt',S.mute);}
-  if(x.type==='block')pop('擋下','l');if(x.type==='heal')pop('+'+x.n,'l');if(x.type==='super')sfx('super',S.mute);if(x.type==='down')sfx('down',S.mute);
- }
- hud();
-}
-function nextQ(){
- const L=live;if(!L||L.b.over)return;
- if(!L.queue.length){const seen=new Set(L.b.log.map(x=>x.id));L.queue=E.nextQuestions({exam:L.b.exam,rating:S.rating[L.b.exam],used:L.used,due:E.dueIds(S.book,L.b.exam).filter(id=>!seen.has(id)),listen:!S.mute,last:L.last});}
- L.q=L.queue.shift();L.used.add(L.q.id);L.last=L.q.kind;L.mode='ask';L.hinted=false;L.talking=false;L.deaf=false;L.b.gauge=0;
- ask();hud();scrollTo(0,0);if(L.q.say)listen();
-}
-async function listen(rate){
- const L=live,q=L.q,take=L.take=(L.take||0)+1;L.talking=true;L.deaf=false;const ok=await speak(q.id,q.say,q.voice,rate);
- if(live!==L||L.q!==q||L.take!==take)return;if(!ok&&L.mode==='ask'){L.deaf=true;ask();}L.talking=false;
-}
-function passage(q){
- let t=esc(q.passage);if(q.blank)t=t.replace(/\((\d)\)/g,(m,n)=>+n===q.blank?`<mark>(${n}) ＿＿</mark>`:`(${n}) ＿＿`);
- return `<div class="passage" lang="en" tabindex="0"><b>${esc(q.title)}</b>\n${t}</div>`;
-}
-function ask(){
- const L=live,{q,b}=L,done=L.mode!=='ask',ready=b.charge>=E.CHARGE;
- const keepScroll=$('.passage')?.scrollTop||0,typed=$('#typed')?.value||'';
- $('#ask').innerHTML=`<div class="kind"><span>${E.KIND[q.kind]}</span>${q.back?'<span class="back">錯題小怪，傷害 1.5 倍</span>':''}<b style="margin-left:auto">${b.combo>1?`連對 ${b.combo}`:''}</b></div>
- ${q.passage?passage(q):''}${q.ask?`<small>${q.ask}</small>`:''}
- ${q.say?`<div class="row"><button class="btn" data-a="replay">${IC.play}再聽一次</button><button class="btn" data-a="slow">慢速</button></div>${L.deaf&&!done?'<p class="hint">沒聽到聲音嗎？再按一次播放。還是沒有的話，<button class="btn" data-a="skiplisten">關掉聽力題</button></p>':''}`:''}
- <p class="stem ${q.kind==='word'?'word':''}" ${/[\u4e00-\u9fff]/.test(q.stem)?'':'lang="en"'}>${esc(q.stem)}</p>${q.kind==='word'?`<small lang="en">${esc(q.sub)}</small>`:''}
- ${q.accept?`<form id="fill" class="row"><input id="typed" aria-label="你聽到的答案" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${done?'disabled':''} value="${esc(done?L.said:typed)}"><button class="btn go" ${done?'disabled':''}>送出</button></form>`
- :`<div class="opts ${!q.fixed&&q.options.every(o=>o.length<15)&&q.options.length===4?'two':''}">${q.options.map((o,i)=>`<button data-a="pick" data-v="${i}" ${done?'disabled':''} class="${done&&i===q.answer?'yes':done&&i===L.said?'no':''} ${L.gone===i&&L.hinted?'gone':''}">${esc(o)}</button>`).join('')}</div>`}
- ${L.hinted&&!done&&L.hintText?`<p class="hint">${esc(L.hintText)}</p>`:''}
- ${done?`<div class="sheet ${L.ok?'good':''}" role="status"><h3>${L.ok?(L.note==='learned'?'打贏了！這題學會了':L.note==='hurt'?'答對！明天再贏一次就學會':'答對！'):`答案是 ${esc(E.answerOf({...q}))}`}</h3>${q.say?`<p lang="en">${esc(q.say)}</p>`:''}<p>${esc(q.why)}</p>${q.passage||q.kind==='word'||q.kind==='cloze'?'':`<small>${esc(q.zh)}</small>`}<button class="btn go" data-a="next">${b.over?'看結果':'繼續'}</button></div>`
- :`<div class="tools"><button class="btn" data-a="hint" ${b.hints&&!L.hinted?'':'disabled'}>提示 ${b.hints}</button><button class="btn super ${ready?'ready':''}" data-a="super" ${ready?'':'disabled'}>${ready?E.HEROES[b.hero].superZh:`大招 ${b.charge}/${E.CHARGE}`}</button></div>`}`;
- const p=$('.passage');if(p)p.scrollTop=keepScroll;
- if(done)$('.sheet').scrollIntoView({block:'nearest'});
-}
-function submit(said){
- const L=live;if(!L||L.mode!=='ask'||L.quit)return;
- const {q,b}=L,ok=E.isRight(q,said);hush();L.talking=false;L.said=said;L.ok=ok;L.mode='read';
- L.streak=ok?L.streak+1:0;S.rating[b.exam]=E.nextRating(S.rating[b.exam],ok,L.streak);
- L.note=E.review(S.book,q.id,ok);if(L.note==='learned')L.learned++;
- if(S.week.from!==monday())S.week={from:monday(),right:0,total:0};
- S.week.total++;if(ok){S.week.right++;if(++S.toBox>=10){S.toBox=0;S.boxes++;toast('拿到一個寶箱');}}
- keep();show(E.answer(b,q,ok));ask();
-}
-function hint(){
- const L=live,{q,b}=L;if(!b.hints||L.hinted||L.mode!=='ask')return;
- b.hints--;L.hinted=true;L.gone=-1;
- if(q.options&&!q.fixed){const bad=q.options.map((_,i)=>i).filter(i=>i!==q.answer);L.gone=bad[Math.floor(Math.random()*bad.length)];}
- L.hintText=q.kind==='word'?'':q.say&&q.accept?`開頭是「${q.accept[0][0]}」，${q.accept[0].length} 個字元`:q.zh;ask();
-}
-function finish(){
- const L=live,b=L.b;if(L.done)return;L.done=true;hush();L.score=E.score(b);
- const r=E.rewards(b);L.gain=Math.max(-S.trophies,r.trophies);L.coins=r.coins;
- S.trophies+=L.gain;S.peak=Math.max(S.peak,S.trophies);S.coins+=r.coins;S.games++;if(b.over==='win')S.wins++;
- L.unlocked=Object.values(E.HEROES).find(h=>h.need&&S.peak>=h.need&&S.peak-L.gain<h.need&&L.gain>0);
- keep();push();sfx(b.over==='win'?'win':'lose',S.mute);result();
-}
-function result(){
- const L=live,b=L.b,a=L.against,n=b.right+b.wrong,bad=[...new Set(b.log.filter(x=>!x.ok).map(x=>x.id))].map(E.question),up=S.rating[b.exam]-L.startRating;
- tabs.hidden=false;app.className='';
- app.innerHTML=`<h1 class="light" style="text-align:center">${b.over==='win'?'你拿下夜市了':b.over==='time'?'時間到，機台還站著':'被打趴了'}</h1>
- <div class="stage" style="margin-top:12px">${SCENE}<div class="me alone">${b.over==='win'?HERO_ART[S.hero]:FOE_ART[b.foes[b.foe].id]}</div></div>
- <section class="card stack">${a?`<div class="vs"><div><b>你</b><p class="num">${L.score}</p><small>答對 ${b.right}/${n}</small></div><b>對</b><div><b>${esc(a.card.n)}</b><p class="num">${a.score}</p><small>答對 ${a.right}/${a.right+a.wrong}</small></div></div><h2 style="text-align:center">${L.score>a.score?'你贏了！':L.score===a.score?'平手！':'這次輸了，再來一場？'}</h2>`:`<div class="row between"><div><small>得分</small><p class="num">${L.score}</p></div><div style="text-align:right"><small>答對</small><p class="num">${b.right}/${n}</p></div></div>`}
- <div class="row" style="flex-wrap:wrap"><span class="pill">${IC.cup}${L.gain>=0?'+':''}${L.gain}</span><span class="pill">${IC.coin}+${L.coins}</span><span>最高連對 ${b.best}</span></div>
- ${L.unlocked?`<p class="note" style="margin:0">解鎖新角色：<b>${L.unlocked.zh}</b></p>`:''}${L.learned?`<p>打倒 ${L.learned} 隻錯題小怪，學會了。</p>`:''}${Math.abs(up)>=.1?`<p>${up>0?'答得不錯，接下來會多出一點難題。':'接下來的題目會簡單一點。'}</p>`:''}
- <button class="btn go wide" data-a="share">${a?'回敬戰帖':'下戰帖'}</button><div class="row"><button class="btn wide" data-a="again">再打一場</button><button class="btn wide" data-a="go" data-v="home">回首頁</button></div></section>
- ${bad.length?`<section class="card"><h2>這場的錯題</h2><p style="margin:4px 0 12px">下次會變成小怪回來。</p><ul class="list">${bad.map(q=>wrongItem(q)).join('')}</ul></section>`:''}`;
- scrollTo(0,0);
-}
-async function copy(text,msg){try{await navigator.clipboard.writeText(text);toast(msg);}catch{const t=document.createElement('textarea');t.value=text;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?msg:'複製失敗，請再按一次');}}
-async function share(){
- const L=live,b=L.b,url=challengeLink(S,{exam:b.exam,diff:b.diff,score:L.score,right:b.right,wrong:b.wrong},site()),text=`${S.name} 在夜市亂鬥拿了 ${L.score} 分，換你了！`;
- if(navigator.share){try{await navigator.share({text,url});return;}catch(e){if(e.name==='AbortError')return;}}
- copy(text+'\n'+url,'已複製，貼給朋友吧');
-}
-function take(c){if(!c)return false;keepRival(S,c.card);duel=c.card.i===S.id?null:c;keep();return true;}
-
-/* 雲端：只有用過房間的人才會載入 */
+/* 戰帖和雲端：雲端只有用過房間的人才會載入 */
+function take(c){if(!c)return;keepRival(S,c.card);duel=c.card.i===S.id?null:c;keep();}
 const cloud=()=>import('./cloud.js');
 async function push(){if(!S.room||!room.uid)return;try{await (await cloud()).publish(S.room,cardOf(S));}catch{}}
 async function connect(){
  const c=await cloud();await c.publish(S.room,cardOf(S));
- await c.watch(S.room,cards=>{let changed=false;for(const x of cards)changed=keepRival(S,x)||changed;if(changed){keep();if(!live&&S.name&&(view==='home'||view==='pals')&&!document.activeElement?.matches('input,textarea'))draw();}},()=>{room.msg='雲端連線斷了，重新整理會再試一次。';});
+ await c.watch(S.room,cards=>{let changed=false;for(const x of cards)changed=keepRival(S,x)||changed;if(changed){keep();if(!B.live&&!deck&&S.name&&(view==='home'||view==='pals')&&!document.activeElement?.matches('input,textarea'))again();}},()=>{room.msg='雲端連線斷了，重新整理會再試一次。';});
 }
 async function cloudDo(fn){
  if(room.busy)return;room.busy=true;room.msg='連線中…';const c=await cloud().catch(()=>null);
- // 登入視窗要緊接在按鈕後面開，所以先不重畫
  try{if(!c)throw 0;room.uid=await c.login();await fn(c);keep();await connect();room.msg='已連線，獎盃會自動更新。';}catch(e){room.msg=c?c.why(e):'連不上雲端。';}
- room.busy=false;if(view==='pals'&&!live)draw();
+ room.busy=false;if(view==='pals'&&!B.live)again();
 }
-async function resume(){if(!S.room)return;try{room.uid=await (await cloud()).signedIn();if(room.uid){await connect();room.msg='已連線，獎盃會自動更新。';}}catch{room.msg='雲端暫時連不上，重新整理會再試一次。';}if(view==='pals'&&!live)draw();}
+async function resume(){if(!S.room)return;try{room.uid=await (await cloud()).signedIn();if(room.uid){await connect();room.msg='已連線，獎盃會自動更新。';}}catch{room.msg='雲端暫時連不上，重新整理會再試一次。';}if(view==='pals'&&!B.live)again();}
+B.onFinish(push);
 
 /* 按鈕 */
 const act={
- go:v=>{live=null;view=v;draw();scrollTo(0,0);},
- exam:v=>{S.exam=v;keep();draw();},diff:v=>{S.diff=+v;keep();draw();},book:v=>{bookTab=v;draw();},
- hero:v=>{S.hero=v;keep();push();draw();},
- up:v=>{const c=E.upgradeCost(S.levels[v]);if(S.coins<c||S.levels[v]>=E.MAXLV)return;S.coins-=c;S.levels[v]++;keep();sfx('super',S.mute);draw();},
- fight:()=>startFight(),duel:()=>{const d=duel;duel=null;startFight(d);},noduel:()=>{duel=null;draw();},again:()=>startFight(),
- pick:v=>submit(+v),next:()=>live.b.over?finish():nextQ(),hint,share,
- replay:()=>listen(),slow:()=>listen(.75),skiplisten:()=>{S.mute=true;keep();live.queue=[];nextQ();},
- super:()=>{const L=live;if(L.mode!=='ask')return;const ev=E.useSuper(L.b);if(!ev.length)return;show(ev);if(L.b.over)setTimeout(finish,700);else ask();},
- quit:()=>{const L=live;L.quit=true;hush();L.talking=false;$('#ask').innerHTML='<h2>要離開這場嗎？</h2><p>離開算輸，會扣一點獎盃。答過的題目會留著。</p><button class="btn go" data-a="stay">繼續打</button><button class="btn" data-a="giveup">離開</button>';},
- stay:()=>{live.quit=false;ask();},giveup:()=>{live.b.over='lose';finish();},
- box:()=>{
-  S.boxes--;const lv=E.pickLevel(S.rating[S.exam]),left=WORDS.filter(w=>!S.cards.includes(w[2])),near=left.filter(w=>w[0]===lv),pool=near.length?near:left,w=pool[Math.floor(Math.random()*pool.length)],c=30+Math.floor(Math.random()*31)+(w?0:40);
-  S.coins+=c;if(w)S.cards.push(w[2]);keep();sfx('win',S.mute);
-  app.innerHTML=top()+`<section class="card stack" style="text-align:center"><h1>寶箱打開了</h1><p><span class="pill">${IC.coin}+${c}</span></p>${w?`<p class="num" lang="en">${w[2]}</p><p>${w[3]} ${w[4]}</p><p lang="en">${esc(w[5])}</p><small>${esc(w[6])}</small>`:'<p>單字卡全部收集完了！</p>'}${S.boxes?`<button class="btn" data-a="box">再開一個（${S.boxes}）</button>`:''}<button class="btn go" data-a="go" data-v="home">收下</button></section>`;scrollTo(0,0);},
- flip:(v,e)=>{const s=e.querySelector('[hidden],[data-x]');s.dataset.x=1;s.hidden=!s.hidden;e.setAttribute('aria-expanded',!s.hidden);},
- mute:()=>{S.mute=!S.mute;keep();draw();},
- paste:()=>{const c=readChallenge($('#paste').value);if(!c)return toast('讀不到戰帖，請貼上整段訊息');if(c.card.i===S.id)return toast('這是你自己的戰帖');take(c);view='home';draw();scrollTo(0,0);},
- copyroom:()=>copy(S.room,'已複製房號'),
- make:()=>cloudDo(async c=>{S.room=await c.create();}),
+ go,shop:()=>{sub.heroes='hats';go('heroes');},
+ exam:v=>{S.exam=v;keep();again();},diff:v=>{S.diff=+v;keep();again();},mode:v=>{S.mode=v;keep();again();},
+ map:v=>{const open=E.MAPS.map((m,i)=>i).filter(i=>S.peak>=E.MAPS[i].need);if(open.length<2)return toast(`${E.MAPS[1].need} 個獎盃解鎖${E.MAPS[1].zh}`);S.map=open[(open.indexOf(S.map)+ +v+open.length)%open.length];keep();again();},
+ 'sub-heroes':v=>{sub.heroes=v;draw();},'sub-learn':v=>{sub.learn=v;draw();},
+ hero:v=>{S.hero=v;keep();push();again();},
+ up:v=>{const c=E.upgradeCost(S.levels[v]);if(S.coins<c||S.levels[v]>=E.MAXLV)return;S.coins-=c;S.levels[v]++;keep();sfx('super');toast(S.levels[v]===5?`學會被動技能「${E.HEROES[v].pas[0]}」`:`升到 ${S.levels[v]} 級`);again();},
+ buy:v=>{const c=E.HATCOST[v];if(S.coins<c||S.hats.includes(v))return;S.coins-=c;S.hats.push(v);S.hat=v;keep();push();sfx('win');again();},wear:v=>{S.hat=v;keep();push();again();},
+ claim:v=>{const r=E.ROAD.find(x=>x[0]===+v);if(!r||S.peak<r[0]||S.road.includes(r[0]))return;S.road.push(r[0]);if(r[1]==='coins')S.coins+=r[2];if(r[1]==='box')S.boxes+=r[2];if(r[1]==='hat'&&!S.hats.includes(r[2]))S.hats.push(r[2]);keep();sfx('win');toast('領到了：'+B.roadText(r));again();},
+ fight:()=>B.startFight(),duel:()=>{const d=duel;duel=null;B.startFight(d);},noduel:()=>{duel=null;draw();},again:()=>B.startFight(),
+ practice:v=>B.startPractice(v),practicewrong:()=>B.startPractice('',true),endpractice:B.endPractice,reveal:()=>B.submit(B.live.q.accept?'?':-1),
+ pick:v=>B.submit(+v),next:B.next,hint:B.hint,gadget:B.gadget,super:B.superMove,share:B.share,quit:B.askQuit,stay:B.stay,giveup:B.giveUp,
+ replay:()=>B.listen(),slow:()=>B.listen(.75),skiplisten:()=>{S.mute=true;keep();if(B.live.b){B.live.queue=[];B.nextQ();}else B.endPractice();},
+ box:openBox,tap:()=>{if(box.step<box.r){box.step++;sfx('hit');drawBox();}else{sfx('win');drawBox(true);}},
+ flash:startFlash,peek:()=>{deck.open=true;drawFlash();},
+ card:v=>{const w=deck.list[deck.i][2],f=S.flash[w]||{box:0};f.box=+v?Math.min(5,f.box+1):0;f.due=Date.now()+GAP[f.box]*864e5;S.flash[w]=f;deck.ok+=+v;deck.i++;deck.open=false;keep();drawFlash();},
+ flip:(v,e)=>{const s=e.lastElementChild;s.hidden=!s.hidden;e.setAttribute('aria-expanded',!s.hidden);},
+ mute:()=>{S.mute=!S.mute;keep();again();},quiet:()=>{S.quiet=!S.quiet;keep();again();},
+ backup:()=>copy(backup(S),'已複製備份碼，貼到記事本存好'),
+ restore:()=>{const x=restore($('#code2').value);if(!x)return toast('讀不到這段備份碼');pending=x;again();},dorestore:()=>{setS(pending);pending=null;toast('進度換好了');go('home');},norestore:()=>{pending=null;again();},
+ paste:()=>{const c=readChallenge($('#paste').value);if(!c)return toast('讀不到戰帖，請貼上整段訊息');if(c.card.i===S.id)return toast('這是你自己的戰帖');take(c);go('home');},
+ copyroom:()=>copy(S.room,'已複製房號'),make:()=>cloudDo(async c=>{S.room=await c.create();}),
  join:()=>{const code=$('#code').value.trim().toUpperCase();cloud().then(c=>c.CODE.test(code)?cloudDo(async c=>{await c.join(code);S.room=code;}):toast('房號是 8 個英文或數字'));},
- relog:()=>cloudDo(async()=>{}),
- leave:()=>{const code=S.room;S.room='';room.msg='';keep();cloud().then(c=>c.leave(code)).catch(()=>{});draw();},
+ relog:()=>cloudDo(async()=>{}),leave:()=>{const code=S.room;S.room='';room.msg='';keep();cloud().then(c=>c.leave(code)).catch(()=>{});again();},
 };
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&!t.disabled)act[t.dataset.a]?.(t.dataset.v,t);});
 document.addEventListener('submit',e=>{
  e.preventDefault();
- if(e.target.id==='fill'){const v=$('#typed').value;if(v.trim())submit(v);}
- if(e.target.id==='start'){
-  const n=cleanName($('#name').value),s=+$('#score').value;if(!n)return toast('先取個暱稱吧');
-  // ETS 對照：聽讀合計約 550 起是 B1、785 起是 B2、945 起是 C1
-  const r=s<350?1:s<550?1.4:s<785?2:s<945?2.7:3;S.name=n;S.rating={toeic:r,ielts:r};keep();view='home';draw();scrollTo(0,0);
- }
+ if(e.target.id==='fill'){const v=$('#typed').value;if(v.trim())B.submit(v);}
+ if(e.target.id==='start'){const n=cleanName($('#name').value),s=+$('#score').value;if(!n)return toast('先取個暱稱吧');S.name=n;setPlan(S,'toeic',{now:s});S.rating.ielts=S.rating.toeic;keep();go('home');}
+ if(e.target.id==='profile'){const n=cleanName($('#nick').value);if(!n)return toast('暱稱不能空白');S.name=n;for(const x of ['toeic','ielts'])setPlan(S,x,readPlan(x));keep();push();toast('存好了');again();}
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&live?.talking){hush();live.talking=false;}});
-function fromLink(){const c=readChallenge(location.hash);if(!c)return;take(c);history.replaceState(null,'',location.pathname+location.search);if(!live){view='home';draw();}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)B.pauseSound();});
+function fromLink(){const c=readChallenge(location.hash);if(!c)return;take(c);history.replaceState(null,'',location.pathname+location.search);if(!B.live){view='home';draw();}}
 addEventListener('hashchange',fromLink);
-draw();fromLink();resume();
+quests();draw();fromLink();resume();

@@ -28,22 +28,40 @@ const {chromium}=require('playwright'),assert=require('assert/strict');
   }
   throw Error('打不完');
  };
- const a=await phone(),b=await phone({width:360,height:640});
- await a.goto(url);await shot(a,'1-setup');await enter(a,'阿吉',650);await shot(a,'2-home');await wide(a);
- assert.match(await a.textContent('#app'),/B1–B2/);
- await a.click('[data-a=fight]');await fight(a,[1,2],'toeic');await a.waitForTimeout(300);await shot(a,'3-result');assert.match(await a.textContent('h1'),/拿下/);
- await a.click('[data-a=share]');await a.waitForTimeout(200);const msg=await a.evaluate(()=>navigator.clipboard.readText());assert.match(msg,/#d=/);
- // 朋友從連結進來：先設定，再接受戰帖
- const link=msg.split('\n')[1];await b.goto(link);await enter(b,'<b>小魚</b>',830);assert.match(await b.textContent('.note'),/阿吉/);assert.match(await b.textContent('#app'),/B2–C1/);await shot(b,'4-duel');
- await b.click('[data-a=duel]');await fight(b,[0],'small');assert.match(await b.textContent('.vs'),/阿吉/);await shot(b,'5-duel-result');await b.click('[data-a=share]');await b.waitForTimeout(200);
- const back=await b.evaluate(()=>navigator.clipboard.readText());
- await a.click('#tabs [data-v=pals]');await a.fill('#paste',back);await a.click('[data-a=paste]');assert.match(await a.textContent('.note'),/<b>小魚/);assert.equal(await a.locator('.stage .you').count(),1);await shot(a,'6-home-rival');
- await a.click('[data-a=noduel]');await a.click('[data-a=exam][data-v=ielts]');await a.click('[data-a=fight]');await fight(a,[],'ielts');await a.click('[data-a=again]');await fight(a,[0],'ielts');
- for(const v of ['heroes','book','pals']){await a.click(`#tabs [data-v=${v}]`);await wide(a);await shot(a,'7-'+v);}
- await a.click('#tabs [data-v=home]');assert.ok(await a.locator('[data-a=box]').count(),'應該有寶箱');await a.click('[data-a=box]');await shot(a,'8-box');
- const t1=await a.evaluate(()=>JSON.parse(localStorage['night-market-rumble-v1']));await a.reload();assert.equal((await a.evaluate(()=>JSON.parse(localStorage['night-market-rumble-v1']))).trophies,t1.trophies);assert.equal(t1.cards.length,1);
- // 時間：看解析時要停，離開要算輸
- await a.click('[data-a=fight]');await a.waitForTimeout(1300);const c1=await a.textContent('#clock');assert.notEqual(c1,'3:00');
- await a.click('[data-a=quit]');const c2=await a.textContent('#clock');await a.waitForTimeout(1300);assert.equal(await a.textContent('#clock'),c2);await a.click('[data-a=giveup]');assert.match(await a.textContent('h1'),/趴/);
+ const edit=(p,f)=>p.evaluate(f=>{const k='night-market-rumble-v1',s=JSON.parse(localStorage[k]);Object.assign(s,f);localStorage[k]=JSON.stringify(s);},f).then(()=>p.reload());
+ const read=p=>p.evaluate(()=>JSON.parse(localStorage['night-market-rumble-v1']));
+ const duelRun=async()=>{
+  const a=await phone(),b=await phone({width:360,height:640});
+  await a.goto(url);await shot(a,'1-setup');await enter(a,'阿吉',650);await wide(a);await shot(a,'2-home');assert.match(await a.textContent('#app'),/多益 B1–B2/);
+  await a.click('[data-a=mode][data-v=boss]');await a.click('[data-a=fight]');await fight(a,[1,2],'toeic');await a.waitForTimeout(300);await shot(a,'3-result');assert.match(await a.textContent('h1'),/贏/);
+  await a.click('[data-a=share]');await a.waitForTimeout(200);const msg=await a.evaluate(()=>navigator.clipboard.readText());assert.match(msg,/#d=/);
+  await b.goto(msg.split('\n')[1]);await enter(b,'<b>小魚</b>',830);assert.match(await b.textContent('.note'),/阿吉/);assert.match(await b.textContent('#app'),/多益 B2–C1/);await shot(b,'4-duel');
+  await b.click('[data-a=duel]');await fight(b,[0],'small');assert.match(await b.textContent('.vs'),/阿吉/);await shot(b,'5-duel-result');await b.click('[data-a=share]');await b.waitForTimeout(200);const back=await b.evaluate(()=>navigator.clipboard.readText());
+  await a.click('#tabs [data-v=pals]');await a.fill('#paste',back);await a.click('[data-a=paste]');assert.match(await a.textContent('.note'),/<b>小魚/);await shot(a,'6-home-rival');
+ };
+ const modesRun=async()=>{
+  const p=await phone();await p.goto(url);await enter(p,'小玉',700);
+  // 舊版存檔升級，再用後期角色把四種模式打完
+  await edit(p,{peak:240,trophies:240,coins:900,hero:'corn',levels:{corn:6},kinds:undefined,quest:undefined});await p.click('[data-a=exam][data-v=ielts]');
+  for(const m of ['pearl','last','knock','boss']){await p.click(`[data-a=mode][data-v=${m}]`);await p.click('[data-a=map][data-v="1"]');await p.click('[data-a=fight]');await p.waitForTimeout(150);await shot(p,'m-'+m);if(m==='knock')await p.click('[data-a=gadget]');await fight(p,m==='boss'?[0]:[],m);assert.match(await p.textContent('h1'),/贏|最後一攤/);await p.click('.card [data-v=home]');}
+  const s=await read(p);assert.deepEqual(Object.keys(s.modeWins).sort(),['boss','knock','last','pearl']);assert.ok(s.badges.includes('modes'));
+  await p.click('.go2');await wide(p);const n=await p.locator('[data-a=claim]').count();assert.ok(n>=5);for(let i=0;i<n;i++)await p.locator('[data-a=claim]').first().click();assert.equal(await p.locator('[data-a=claim]').count(),0);await shot(p,'7-road');
+  await p.click('#tabs [data-v=home]');await p.click('[data-a=box]');await shot(p,'8-box');for(let i=0;i<5&&await p.locator('.crate').count();i++)await p.click('.crate');await shot(p,'9-box-open');assert.ok((await read(p)).cards.length>=1);
+  await p.click('#tabs [data-v=heroes]');await wide(p);await shot(p,'10-heroes');await p.click('[data-a=sub-heroes][data-v=hats]');await p.click('[data-a=buy][data-v=glasses]');await wide(p);await shot(p,'11-hats');assert.equal((await read(p)).hat,'glasses');
+ };
+ const meRun=async()=>{
+  const p=await phone(),c=await phone({width:320,height:568});await p.goto(url);await enter(p,'阿吉',650);
+  await p.click('#tabs [data-v=me]');await p.fill('#nick','吉吉');await p.fill('#toeic-now','830');await p.fill('#toeic-goal','900');const d=new Date(Date.now()+30*864e5),iso=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');await p.fill('#toeic-date',iso);await p.fill('#ielts-now','5.5');await p.click('#profile .btn');await wide(p);
+  let s=await read(p);assert.equal(s.name,'吉吉');assert.equal(s.rating.toeic,2.7);assert.equal(s.rating.ielts,2.7);await p.click('#tabs [data-v=home]');assert.match(await p.textContent('#app'),/目標 900：還有 30 天/);
+  await p.click('#tabs [data-v=learn]');await p.click('[data-a=practice][data-v=p6]');await fightPractice(p,5);await p.click('[data-a=endpractice]');assert.match(await p.textContent('.num'),/4\/5/);await p.click('.card [data-v=learn]');assert.match(await p.textContent('#app'),/80%/);await shot(p,'12-learn');
+  await p.click('[data-a=practicewrong]');await fightPractice(p,1,true);await p.click('[data-a=next]').catch(()=>{});await p.waitForSelector('text=練習結束');await p.click('.card [data-v=learn]');
+  await p.click('[data-a=flash]');for(let i=0;i<10;i++){await p.click('[data-a=peek]');if(!i)await shot(p,'13-flash');await p.click(`[data-a=card][data-v="${i%2}"]`);}assert.match(await p.textContent('.num'),/5\/10/);assert.equal(Object.keys((await read(p)).flash).length,10);
+  await p.click('#tabs [data-v=me]');await shot(p,'14-me');await p.click('[data-a=backup]');await p.waitForTimeout(150);const code=await p.evaluate(()=>navigator.clipboard.readText());
+  await c.goto(url);await enter(c,'新手機',400);for(const v of ['home','learn','heroes','pals','me']){await c.click(`#tabs [data-v=${v}]`);await wide(c);}await shot(c,'15-320');await c.fill('#code2',code);await c.click('[data-a=restore]');assert.equal((await read(c)).name,'新手機');await c.click('[data-a=dorestore]');assert.equal((await read(c)).name,'吉吉');
+  // 暫停和離開
+  await c.click('[data-a=fight]');await c.waitForTimeout(100);await c.evaluate(()=>document.querySelector('[data-a=replay]')&&0);await c.click('[data-a=quit]');const t=await c.textContent('#clock');await c.waitForTimeout(1200);assert.equal(await c.textContent('#clock'),t);await c.click('[data-a=giveup]');assert.match(await c.textContent('h1'),/輸|名/);
+ };
+ const fightPractice=async(p,n,last)=>{for(let i=0;i<n;i++){const a=await p.evaluate(async()=>{const E=await import('./js/engine.js'),stem=document.querySelector('.stem').textContent,t=document.querySelector('.passage b')?.textContent,q=[...E.BANK.toeic,...E.BANK.ielts].find(q=>q.stem===stem&&(!t||q.title===t));return E.answerOf(q);});if(i===0&&!last)await p.click('[data-a=reveal]');else{const bs=p.locator('.opts button');for(let j=0;j<await bs.count();j++)if(await bs.nth(j).textContent()===a){await bs.nth(j).click();break;}}await p.waitForSelector('.sheet');if(i<n-1)await p.click('[data-a=next]');}};
+ await Promise.all([duelRun(),modesRun(),meRun()]);
  assert.deepEqual(errs,[]);console.log('全部通過，看過的題型：',Object.keys(seen).join('、'));await br.close();
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -14,7 +14,7 @@
     allow read: if inRoom();
     allow create, update: if inRoom() && uid == me()
       && request.resource.data.keys().hasOnly(['card','at']) && request.resource.data.at == request.time
-      && request.resource.data.card is map && request.resource.data.card.keys().hasOnly(['i','n','h','t','w','r','a','m','u'])
+      && request.resource.data.card is map && request.resource.data.card.keys().hasOnly(['i','n','h','t','w','r','a','m','x','u'])
       && request.resource.data.card.n is string && request.resource.data.card.n.size() <= 24
       && request.resource.data.card.i is string && request.resource.data.card.i.size() <= 40;
     allow delete: if request.auth != null && uid == me();
