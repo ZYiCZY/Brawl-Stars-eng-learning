@@ -3,7 +3,7 @@ const {chromium}=require('playwright'),assert=require('assert/strict');
 (async()=>{
  const [,,url,out]=process.argv,br=await chromium.launch(),errs=[];
  const phone=async(size)=>{const c=await br.newContext({viewport:size||{width:390,height:844},hasTouch:true,isMobile:true,permissions:['clipboard-read','clipboard-write']});
-  await c.addInitScript(()=>{delete Navigator.prototype.share;delete window.speechSynthesis;const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){window.__clip=this.src.split('/').pop().replace('.mp3','');this.addEventListener('playing',()=>window.__heard=(window.__heard||0)+1,{once:true});return play.call(this);};});
+  await c.addInitScript(()=>{delete Navigator.prototype.share;delete window.speechSynthesis;let clip='';Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>{clip=t;},readText:async()=>clip}});const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){window.__clip=this.src.split('/').pop().replace('.mp3','');this.addEventListener('playing',()=>window.__heard=(window.__heard||0)+1,{once:true});return play.call(this);};});
   const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()==='error'&&!/ERR_|Failed to load/.test(m.text())&&errs.push(m.text()));return p;};
  const shot=(p,n)=>out&&p.screenshot({path:`${out}/${n}.png`});
  const wide=async p=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'畫面太寬');
@@ -14,9 +14,11 @@ const {chromium}=require('playwright'),assert=require('assert/strict');
   const bank=await p.evaluate(async()=>{const E=await import('./js/engine.js');window.__E=E;return true;});
   for(let i=0;i<60;i++){
    if(await p.locator('text=這場的錯題').count()||await p.locator('[data-a=share]').count())return i;
+   // 搶珍珠要守 15 秒，測試作答太快，直接跳到最後一秒
+   if(await p.evaluate(async()=>{const b=(await import('./js/battle.js')).live?.b;if(b?.owner!=='me')return false;b.hold=14.9;return true;})){await p.waitForSelector('[data-a=share]');return i;}
    const k=await p.locator('.kind span').first().textContent();await wide(p);
    if(!seen[k]){seen[k]=1;await shot(p,`q-${tag}-${Object.keys(seen).length}`);}
-   if(await p.locator('.super.ready').count()){await p.click('.super');await p.waitForTimeout(800);if(await p.locator('[data-a=share]').count())return i;}
+   if(await p.locator('.super.ready').count()){const over=await p.evaluate(async()=>{document.querySelector('.super').click();return !!(await import('./js/battle.js')).live.b.over;});if(over){await p.waitForSelector('[data-a=share]');return i;}}
    const ans=await p.evaluate(()=>{const E=window.__E,stem=document.querySelector('.stem').textContent,clip=window.__clip,ps=document.querySelector('.passage b')?.textContent;
     const q=[...E.BANK.toeic,...E.BANK.ielts].find(q=>q.stem===stem&&(!q.say||q.id===clip)&&(!ps||q.title===ps));return q&&{a:E.answerOf(q),type:!!q.accept};});assert.ok(ans,'找不到題目');
    if(await p.locator('[data-a=replay]').count()){await p.waitForFunction(()=>window.__heard,null,{timeout:5000});assert.equal(await p.locator('[data-a=skiplisten]').count(),0,'音檔放不出來');}
